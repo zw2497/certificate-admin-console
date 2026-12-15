@@ -1,9 +1,12 @@
+import json
 import sqlite3
+from datetime import datetime, timezone
 
 from flask import Blueprint, Response, current_app, g, request
 
 from .certificates import (
     CERTIFICATE_FIELDS,
+    MAX_ID,
     SORT_COLUMNS,
     certificate_json,
     find_certificate,
@@ -12,6 +15,7 @@ from .certificates import (
     tenant_zone,
 )
 from .db import get_db, transaction
+from .issuance import audit, issue_course, utc_text
 
 api = Blueprint("api", __name__, url_prefix="/api")
 
@@ -34,13 +38,9 @@ def resolve_actor():
     return error_response("invalid_actor", "A valid demo bearer token is required.", 401)
 
 
-def not_implemented():
-    return error_response("not_implemented", "This endpoint is scaffolded.", 501)
-
-
 @api.errorhandler(sqlite3.Error)
 def database_error(error):
-    if getattr(error, "sqlite_errorcode", 0) & 0xFF == sqlite3.SQLITE_BUSY:
+    if (getattr(error, "sqlite_errorcode", 0) & 0xFF) == sqlite3.SQLITE_BUSY:
         return error_response("database_busy", "The database is busy. Try again.", 503)
     current_app.logger.exception("Database operation failed")
     return error_response("internal_error", "The request could not be completed.", 500)
@@ -115,12 +115,56 @@ def certificate_detail(certificate_id):
 
 @api.post("/certificates/bulk-issue")
 def bulk_issue():
-    return not_implemented()
+    key = request.headers.get("Idempotency-Key", "")
+    if not key.strip() or len(key) > 128:
+        return invalid_request("Idempotency-Key must contain 1 to 128 characters.")
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or set(body) != {"courseId"}:
+        return invalid_request("Provide a JSON object containing only courseId.")
+    course_id = body["courseId"]
+    if type(course_id) is not int or course_id < 1:
+        return invalid_request("courseId must be a positive integer.")
+
+    db = get_db()
+    actor = g.actor
+    if course_id > MAX_ID or db.execute(
+        "SELECT 1 FROM courses WHERE tenant_id = ? AND id = ?", (actor["tenant_id"], course_id),
+    ).fetchone() is None:
+        return not_found()
+
+    with transaction(db, write=True):
+        previous = db.execute(
+            """SELECT course_id, result_json FROM bulk_issue_requests
+               WHERE tenant_id = ? AND admin_id = ? AND idempotency_key = ?""",
+            (actor["tenant_id"], actor["id"], key),
+        ).fetchone()
+        if previous is not None:
+            if previous["course_id"] != course_id:
+                return error_response("idempotency_conflict", "This key already belongs to another request.", 409)
+            return json.loads(previous["result_json"])
+        return issue_course(db, actor, course_id, key, current_app.config["CERTIFICATE_SERIAL_FACTORY"])
 
 
 @api.post("/certificates/<int(min=1):certificate_id>/revoke")
 def revoke_certificate(certificate_id):
-    return not_implemented()
+    if request.get_data():
+        return invalid_request("Revocation requires an empty request body.")
+    db = get_db()
+    actor = g.actor
+    tenant_id = actor["tenant_id"]
+    with transaction(db, write=True):
+        row = find_certificate(db, tenant_id, certificate_id)
+        if row is None:
+            return not_found()
+        updated = db.execute(
+            "UPDATE certificates SET status = 'REVOKED' WHERE tenant_id = ? AND id = ? AND status = 'ACTIVE'",
+            (tenant_id, certificate_id),
+        )
+        result = certificate_json(row, tenant_zone(db, tenant_id))
+        if updated.rowcount:
+            audit(db, actor, certificate_id, "REVOKED", utc_text(datetime.now(timezone.utc)))
+            result["status"] = "REVOKED"
+    return result
 
 
 @api.get("/certificates/export.csv")

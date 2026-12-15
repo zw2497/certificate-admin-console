@@ -1,2 +1,5 @@
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]
+markers = [
+    "performance: live HTTP stress verification requiring loopback access",
+]

@@ -110,9 +110,10 @@ def live_export(tmp_path):
     harness = PausedExport(create_app({"TESTING": True, "DATABASE": database}))
     try:
         server = make_server("127.0.0.1", 0, harness, threaded=True, passthrough_errors=False)
-    except OSError as error:
-        if error.errno in (errno.EPERM, errno.EACCES):
-            pytest.skip(f"Loopback HTTP server unavailable: {error}")
+    except (OSError, SystemExit) as error:
+        cause = error.__context__ if isinstance(error, SystemExit) else error
+        if isinstance(cause, OSError) and cause.errno in (errno.EPERM, errno.EACCES):
+            pytest.skip(f"Loopback HTTP server unavailable: {cause}")
         raise
 
     thread = Thread(target=server.serve_forever, daemon=True)

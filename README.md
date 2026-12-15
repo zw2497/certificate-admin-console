@@ -9,7 +9,7 @@ From the repository root, run `sh start.sh` with Python 3.11+ and either Node.js
 | East (`Australia/Sydney`) | `alice@east.test` | `demo-east` | `1` | `1` |
 | West (`Australia/Perth`) | `bob@west.test` | `demo-west` | `2` | `2` |
 
-Select Alice or Bob using the associated bearer token. This request lists certificates as Alice.
+Select Alice or Bob in the browser’s **Demo actor** menu. For direct API calls, send the corresponding bearer token. This request lists certificates as Alice.
 
 ```sh
 curl -i -H 'Authorization: Bearer demo-east' http://127.0.0.1:5000/api/certificates
@@ -51,7 +51,7 @@ Each test creates its own file-backed SQLite database. The performance test star
 
 ## Reproduce acceptance scenarios
 
-Run each file with `.venv/bin/python -m pytest -q <file>`. The scenarios use the API and inspect persisted state where required. Compare them with section 4, pages 2–3 of the [original assessment brief](Ocean%20AI%20Labs%20Beijing%20-%20Technical%20Interview%20Assessment%20-%202026110302-1.pdf) and the [API contract](DESIGN.md#api-and-ui-contracts).
+Run each file with `.venv/bin/python -m pytest -q <file>`. The scenarios follow section 4 of the original assessment brief and the [API contract](DESIGN.md#api-and-ui-contracts). They use the API and inspect persisted state where required.
 
 | Scenario | Test file | Reproduction and expected results |
 | --- | --- | --- |
@@ -63,10 +63,10 @@ Run each file with `.venv/bin/python -m pytest -q <file>`. The scenarios use the
 | A6 · Export growth | `backend/tests/test_a6.py` | Verify CSV filtering, quoting, and ordering across list pages on small fixtures. A1 also checks empty CSV output. Run the performance command above for the 100,000-row database. Compare two filtered CSVs with the independent expected rows and stable tie order, each within 60 seconds through the last byte. While the first stream is paused after data begins, fetch a valid list page on a separate HTTP connection and then let the export finish. The harness also checks and times all 100,000 rows unfiltered. |
 | A7 · Revocation audit | `backend/tests/test_a7.py` | Revoke Alice's seeded East certificate twice. Both responses show revoked and exactly one revocation event is attributed to Alice. Repeat concurrently on a fresh fixture. Check that Bob cannot revoke the East certificate. |
 
-## Initial verification and unfinished work
+## Verification and submission status
 
-The baseline run on 2026-12-15 collected 27 tests. Four passed (demo data, stress data, and two SQLite foreign-key cases), 22 failed at scaffolded endpoints, and the live A6 test was skipped because the sandbox denied binding a loopback port. The generator CLI separately produced 100,000 East rows and one West row with a clean SQLite integrity check.
+On 2026-12-15, all 27 acceptance tests passed, including A6 over live HTTP. Two filtered exports of 80,000 rows took 0.107 s and 0.097 s, and the unfiltered 100,000-row export took 0.098 s. A separate list request completed 0.014 s into the first export, before the harness released that stream. A separate live HTTP check also verified matching responses and single audit events under concurrent issuance and revocation.
 
-A subsequent run against the shared workspace after list, detail, and export appeared had 14 passes, 12 failures at the then-stubbed bulk issue and revoke routes, and the same live A6 skip. An in-process WSGI diagnostic verified exact CSV rows and repeat ordering, with filtered exports at 0.124 s and 0.102 s and the unfiltered export at 0.119 s. The list returned 200 while the first response was paused after CSV data began. The separate live HTTP overlap and timing check remains unverified.
+The startup command built the frontend and served it from a fresh demo database. A Chromium smoke check covered actor switching, search and sort, loading, empty and error states, pagination, bulk submission protection and outcomes, revocation confirmation, authenticated CSV download, and the mobile-width layout.
 
-Browser verification remains pending for actor switching, search and pagination, loading and error states, duplicate-submit protection and per-learner feedback, revoke confirmation, and authenticated CSV downloads.
+No core defect was observed in these checks. The app uses a local demo server and fixed demo actors. See the [decision and verification log](ai/decision-log.md), [session index](ai/session-index.csv), and [evidence declaration](ai/completeness.md). Final submission still requires the candidate’s written answers, repository URL, and final commit SHA.

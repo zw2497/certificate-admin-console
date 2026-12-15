@@ -1,0 +1,5 @@
+1. Because It's rolling deployment, instance can run on different versions of the software. This can cause conflict. The best way to do this is to split into multiple steps. For example, db schema change first. dual write. migrate old data to new data. switch to new data field. and finally once confirmed there is no need to rollback, delete the old field. Each deployment should be backwards compatible.
+
+2. This wil only reduce the time of inconsistency, it won't fix the race condition. Since we use two systems, cache and database. It's hard to coordiate them for strict consistency. The easiest way is to use database only with transactions for critical API. Or introduce versioning solution. But that's more complicate.
+
+3. Slow requests and retries from /report use up all available workers, leaving none for other APIs. We should limit the concurrency of /report to reserve resources for other APIs, reduce retries, and use a circuit breaker. Return HTTP 503 immediately when Service B is unhealthy instead of keeping requests waiting.

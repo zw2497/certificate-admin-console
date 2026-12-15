@@ -1,5 +1,6 @@
 import errno
 import json
+import socket
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from http.client import HTTPConnection
@@ -188,11 +189,11 @@ def test_a6_100000_row_exports_are_ordered_fast_and_allow_concurrent_listing(liv
         first_body = first.result(timeout=EXPORT_LIMIT)
 
     assert (
-        first_timing["started"] <= first_timing["first_batch"] <= harness.timeline["list_started"]
+        first_timing["started"] <= harness.timeline["paused"] <= first_timing["first_batch"]
+        <= harness.timeline["list_started"]
         <= harness.timeline["list_finished"] <= harness.timeline["released"]
         <= harness.timeline["trailing_data"] <= first_timing["finished"]
     )
-    assert harness.timeline["paused"] < harness.timeline["list_finished"]
 
     second_body = download(port, url, second_timing)
     assert csv_rows(first_body) == csv_rows(second_body) == expected

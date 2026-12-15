@@ -13,11 +13,11 @@ DEFAULT_DEMO = Path(__file__).resolve().parent.parent / "data" / "demo.sqlite3"
 
 
 def seed_stress(database):
-    database = Path(database).resolve()
+    database = Path(database).absolute()
     configured_demo = Path(os.environ.get("CERT_DATABASE", DEFAULT_DEMO)).resolve()
-    if database in (DEFAULT_DEMO.resolve(), configured_demo):
+    if database.resolve() in (DEFAULT_DEMO.resolve(), configured_demo):
         raise ValueError("Choose a database path separate from the configured demo database.")
-    if database.exists():
+    if database.exists() or database.is_symlink():
         raise FileExistsError(database)
 
     database.parent.mkdir(parents=True, exist_ok=True)

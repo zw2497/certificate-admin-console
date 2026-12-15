@@ -108,3 +108,9 @@ Document the quick-start command, demo tokens, stress-data command, and these re
 | **A7 · Revocation audit** | Revoke one active East certificate twice and assert both responses show `REVOKED` and exactly one revocation audit event is attributed to Alice. Repeat with two concurrent requests on a fresh certificate. |
 
 **A6 overlap procedure.** Use two independent HTTP clients against the same threaded server and database. In the verification harness only, wrap the first export’s response iterator and pause it after sending the first data batch, while the query snapshot is open. After the export client receives CSV data, send the list request as Alice on the second connection. Require the list response to return `200` with a valid page before releasing the export iterator. Record the first-batch receipt, list start and completion, gate release, and export completion in one harness timeline. A missing event, a gate timeout, or a list response after export completion fails the overlap check. Include the time spent waiting for the list in the first export’s 60-second limit. Run the second export with no gate. The harness adds no application endpoint or production code path.
+
+### Test harness integration
+
+The A2 race test uses a SQLite trace callback in the test harness to observe transaction entry and pause the first caller at its certificate insert while it holds the write lock. It leaves the actual connection, transaction, and writes in place.
+
+A4's collision test sets the Flask app config value `CERTIFICATE_SERIAL_FACTORY` to a zero-argument callable. Call it once per eligible learner when configured and use the normal serial generator otherwise. The test supplies a serial already in SQLite and then a unique one. The audit rollback test uses a SQLite trigger on the fixture database.

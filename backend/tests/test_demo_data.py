@@ -44,6 +44,13 @@ def test_stress_database_is_separate_and_has_exactly_100000_east_certificates(tm
     with pytest.raises(ValueError, match="separate"):
         seed_stress(DEFAULT_DEMO)
 
+    dangling = tmp_path / "dangling.sqlite3"
+    missing = tmp_path / "missing.sqlite3"
+    dangling.symlink_to(missing)
+    with pytest.raises(FileExistsError):
+        seed_stress(dangling)
+    assert not missing.exists()
+
     stress = seed_stress(tmp_path / "stress.sqlite3")
     assert demo.read_bytes() == before
     with closing(connect(stress)) as db:

@@ -1,5 +1,5 @@
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from flask import current_app, g
@@ -30,6 +30,21 @@ def close_db(_error=None):
     database = g.pop("db", None)
     if database is not None:
         database.close()
+
+
+@contextmanager
+def transaction(connection, *, write=False):
+    try:
+        connection.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        yield
+        connection.execute("COMMIT")
+    except Exception:
+        if connection.in_transaction:
+            try:
+                connection.execute("ROLLBACK")
+            except sqlite3.Error:
+                current_app.logger.exception("Failed to roll back SQLite transaction")
+        raise
 
 
 def initialize(database):
